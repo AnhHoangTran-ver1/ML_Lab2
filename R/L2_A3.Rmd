@@ -1,0 +1,231 @@
+---
+title: "Lab 2, Assignment 3"
+author: "albba064, tatha821, anhtr209"
+date: '`r Sys.Date()`'
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+
+# Assignmnet 3 
+
+## 3.1 Scale all variables except of ViolentCrimesPerPop and implement PCA by using function eigen(). Report how many components are needed to obtain at least 95% of variance in the data. What is the proportion of variation explained by each of the first two principal components?
+
+**Please observe that feature "state" actually should be consided nominal according to the data source and should therefore in a regular setting not be scaled. 
+However, after speeking with a TA, we went forward with treating it as a numeric like the rest of the features for this assignment**. 
+
+```{r, 3.1}
+library(readr)
+library(dplyr)
+library(ggplot2)
+library(caret)
+library(knitr)
+
+community_path <- "~/ML AT26 732A99/communities.csv" # Albin's path to community.csv
+# community_path <- "[Anh, write the your path to community.csv here]" # Anh's path to community.csv
+# community_path <- "[Tatev, write the your path to community.csv here]" # Tatev's path to community.csv
+
+communities <- read_csv(community_path)
+
+
+############################### Assignment 3.1 ############################### 
+
+
+# Scale all variables except response (ViolentCrimesPerPop)
+communities[, names(communities) != "ViolentCrimesPerPop"] <- lapply(communities[, names(communities) != "ViolentCrimesPerPop"], scale) 
+
+# colSums(is.na(communities))
+
+# "...implement PCA by using function eigen()"
+
+# Create correlation matrix
+P <- cor(communities %>% select(-"ViolentCrimesPerPop"))
+
+
+P_eigen <- eigen(P)
+
+# Report how many components are needed to obtain at least 95% of variance in the data.
+props <- P_eigen$values / sum(P_eigen$values)
+props_percent <- round(props * 100, 2)
+
+i = 0 
+val <- 0
+while(val < 95 & i != length(props_percent)) {
+  i = i + 1
+  val = val + props_percent[i]
+}
+
+```
+
+* **`r i` components** are needed in order to obtain at least 95% of variance in the data
+* The two first components (PC1, PC2) explain `r paste0(round(props_percent[1], 2), "%")` and  `r paste0(round(props_percent[2], 2), "%")` of the variation respectivly. 
+
+
+## 3.2 Repeat PCA analysis by using princomp() function and make the trace plot of the first principal component. Do many features have a notable contribution to this component? Report which 5 features contribute mostly (by the absolute value) to the first principal component. Comment whether these features have anything in common and whether they may have a logical relationship to the crime level. Also provide a plot of the PC scores in the coordinates (PC1, PC2) in which the color of the points is given by ViolentCrimesPerPop. Analyse this plot (hint: use ggplot2 package).
+
+* **Trace plot of the first principal component** 
+
+The plot below traces the first principal component from the princomp()-output, with the Y-axis showing the loadings and the X-axis the feature index. From the plot we can see that there exist quite a large variability in magnitude of contribution from the features within the component, and that some do indeed have a notable contribution. If, for example, we use a hard cutoff of an absolute loading **greater than 0.15** (see red cutoff lines and points) we can isolate 13 contributing features out of 100.  
+
+```{r, 3.2}
+############################### Assignment 3.2 ############################### 
+
+princomp_communities <- princomp(x = communities %>% select(-"ViolentCrimesPerPop"))
+
+#  **Trace plot of the first principal component** 
+loadings <-  princomp_communities$loading[, 1]
+U<- data.frame("U1" = princomp_communities$loading[, 1], idx = 1:100)
+cutoff <- 0.15
+plot(y = U$U1, x = U$idx, main = "Traceplot, PC1", "l")
+points( y = U[which(abs(U[, 1]) > cutoff), 1], x = U[which(abs(U[, 1]) > cutoff), 2],  col = "red")
+abline(h = c(-cutoff, cutoff), col = "red")
+
+
+```
+* **Report which 5 features contribute mostly (by the absolute value) to the first principal component, analyse relationship**
+```{r, 3.2_table}
+# **Report which 5 features contribute mostly (by the absolute value) to the first principal component, analyse relationship**
+kable(t(loadings[names(sort(abs(loadings), decreasing = T)[1:5])]), caption = "Top 5 contributing features, PC1", digits = 4)
+```
+
+The table above shows the 5 features which, by the absolute value, contribute most to the first principal component, sorted by magnitude. 
+Features **medFamInc, medIncome, pctWInvInc, PctPopUnderPov** represent median family income, median household income, percentage of households with investment / rent income in 1989 , and percentage of people under the poverty level, respectivly while **PctKids2Par** represents percentage of kids in family housing with two parents.  
+
+An interpretation of the relationship between these features and the component as a whole could be that they represent how socio-economic factors impact on crime level. All features except for PctPopUnderPov have negative loadings, indication that areas where household have a higher median incomes, investments, and/or percent of children living with two parents have a lower crime level, while areas where a larger proportion of the population live under the poverty line may experience higher crime levels. 
+
+* **Plot of the PC scores in the coordinates (PC1, PC2) in which the color of the points is given by ViolentCrimesPerPop. Analyse.** 
+
+```{r, 3.2_scorePlot}
+# **Plot of the PC scores in the coordinates (PC1, PC2) in which the color of the points is given by ViolentCrimesPerPop. Analyse.** 
+df_pc1_pc2 <- data.frame(pc1 = princomp_communities$scores[, 1], 
+                         pc2 = princomp_communities$scores[, 2], 
+                         ViolentCrimesPerPop = communities$ViolentCrimesPerPop)
+ggplot(data = df_pc1_pc2, aes(x = pc1, y = pc2, color = ViolentCrimesPerPop)) + 
+  geom_point() +
+  scale_color_continuous(palette = c("green", "red"))
+```
+
+From the plot of PC-scores in the coordinates (PC1, PC2) above, we can see that lower values in PC1 have lower violent crimes per 100K and that the crime rate somewhat consistently increases with PC1. A similar isolated relationship cannot be observed between PC2 and Violent crime, but it appears that the distribution of values in PC2-scores is more concentrated and closer to zero for lower PC1-scores and lower crime levels and then becomes more spread out as crime-level and PC1 increases. Looking at the most features with largest contribution in PC2 they all seem to be connected to percentages of population with immigration background, however a closer analysis if this relationship is not included in this report. It appears from the plot that PC1 has a stronger correlation to violent crime than PC2. 
+
+## 3.3 Split the original data into training and test (50/50) and scale both features and response appropriately, and estimate a linear regression model from training data in which ViolentCrimesPerPop is target and all other data columns are features. Compute training and test errors for these data and comment on the quality of model.
+```{r, 3.3}
+############################### Assignment 3.3 ############################### 
+communities <- read_csv("~/ML AT26 732A99/communities.csv")
+n=dim(communities)[1]
+set.seed(12345) 
+id=sample(1:n, floor(n*0.5)) 
+train_communities=communities[id,]
+test_communities=communities[-id,] 
+
+# scale data
+preProc <- preProcess(train_communities)
+train_communities <- predict(preProc, train_communities)
+test_communities <- predict(preProc, test_communities)
+
+lm_com <- lm(ViolentCrimesPerPop~., data = train_communities)
+fit_test <- predict(lm_com, test_communities)
+
+kable(data.frame(Train = mean((train_communities$ViolentCrimesPerPop - lm_com$fitted.values)^2),
+           Test = mean((test_communities$ViolentCrimesPerPop - fit_test)^2)), caption = "MSE train and test", digits = 3)
+```
+
+Test MSE is almost double train MSE, which is most likely due to overfitting on training data. As is, simple linear regression might not fit the data/problem as well as it could and, in terms of predictive performance, the quality of the model can definetly be improved. 
+
+## 3.4 Implement a function that depends on parameter vector $\theta$ and represents the cost function for linear regression without intercept on the training data set. Afterwards, use BFGS method (optim() function without gradient specified) to optimize this cost with starting point $\theta^0 = 0$ and compute training and test errors for every iteration number. Present a plot showing dependence of both errors on the iteration number and comment which iteration number is optimal according to the early stopping criterion. Compute the training and test error in the optimal model, compare them with results in step 3 and make conclusions.
+
+Plot below shows dependence of both errors on the evaluation index  
+
+```{r, 3.4}
+############################### Assignment 3.4 ############################### 
+X_train <- train_communities %>% select(-"ViolentCrimesPerPop") %>% data.matrix()
+X_test  <- test_communities %>% select(-"ViolentCrimesPerPop") %>% data.matrix()
+y_train <- train_communities$ViolentCrimesPerPop
+y_test <- test_communities$ViolentCrimesPerPop
+
+train_errors <- numeric()
+test_errors <- numeric()
+
+# define cost function for linear regression without intercept, i.e.
+# mean( (observed_y_{train/test} - (X_{train/test} %*% theta) )^2 ) 
+cost_function <- function(theta) {
+  
+  pred_train <- X_train %*% theta
+  
+  pred_test <- X_test %*% theta
+  
+
+  train_mse <- mean((y_train - pred_train)^2)
+  test_mse <- mean((y_test - pred_test)^2)
+  
+  train_errors <<- c(train_errors, train_mse)
+  test_errors <<- c(test_errors, test_mse)
+
+  train_mse
+}
+theta0 <- rep(0, ncol(X_train))
+
+fit <- optim(
+  par = theta0,
+  fn = cost_function,
+  method = "BFGS")
+
+# Plot train and test errors
+plot(
+  train_errors[501:length(train_errors)],
+  type = "l",
+  col = "blue",
+  xlab = " \"Iteration\" ",
+  ylab = "Mean squared error",
+  main = "Training and test errors, BFGS optimization")
+
+lines(
+  test_errors[501:length(test_errors)],
+  col = "red")
+points(x = c(which.min(test_errors),which.min(test_errors)), 
+       y = c(train_errors[which.min(test_errors)],test_errors[which.min(test_errors)]), 
+       col = c("blue", "red"), 
+       pch = c(16, 10))
+
+legend(
+  "topright",
+  legend = c("Training error", "Test error"),
+  col = c("blue", "red"),
+  lty = 1
+)
+
+```
+
+* **Comment**: According to the early stopping criterion **iteration `r which.min(test_errors)`** is the optimal at which **Train MSE = `r train_errors[which.min(test_errors)]`** and **Test MSE = `r test_errors[which.min(test_errors)]`**. 
+Train and test error for this *optimal* model are closer to each other compared to that observed in 3.3, indicating that we have been able to reduce some of the overfitting and increased ability to generalize, therfore improving the models quality. 
+
+**Sidenote: **the difference between train and test errors become more transparent on log scale, as seen in plot below:  
+
+```{r, 3.4_logPlot}
+# Alternative plot showing train and test MSE on log scale
+plot(
+  train_errors[501:length(train_errors)] %>% log(),
+  type = "l",
+  col = "blue",
+  xlab = " \"Iteration\" ",
+  ylab = "log(Mean squared error)",
+  main = "Training and test errors, BFGS optimization (log-scale)")
+
+lines(
+  test_errors[501:length(test_errors)] %>% log(),
+  col = "red")
+
+points(x = c(which.min(test_errors),which.min(test_errors)), 
+       y = c(log(train_errors[which.min(test_errors)]),log(test_errors[which.min(test_errors)])), 
+       col = c("blue", "red"), 
+       pch = c(16, 10))
+
+legend(
+  "topright",
+  legend = c("Training error", "Test error"),
+  col = c("blue", "red"),
+  lty = 1)
+```
+
