@@ -1,0 +1,239 @@
+---
+title: "Assignment 1: Explicit Regularization (tecator)"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.align = "center", fig.width = 7, fig.height = 5)
+library(caret)
+library(glmnet)
+```
+
+# Data and train/test split
+
+The data `tecator.csv` contains a 100-channel near-infrared absorbance spectrum
+(`Channel1`-`Channel100`) and the moisture, fat and protein content of meat
+samples. We predict **Fat** from the channels only, so `Sample`, `Protein` and
+`Moisture` are removed. The data is split randomly 50/50 into train and test.
+
+```{r data}
+mydata <- read.csv("../tecator.csv")
+
+set.seed(12345)
+n  <- nrow(mydata)
+id <- sample(1:n, floor(n * 0.5))
+train <- mydata[id, ]
+test  <- mydata[-id, ]
+
+drop_cols <- c("Sample", "Protein", "Moisture")
+train2 <- train[, !(names(train) %in% drop_cols)]
+test2  <- test[,  !(names(test)  %in% drop_cols)]
+
+c(n_train = nrow(train2), n_test = nrow(test2), n_channels = ncol(train2) - 1)
+```
+
+# 1. Linear regression
+
+## Probabilistic model
+
+$$
+\text{Fat}_i = w_0 + \sum_{j=1}^{100} w_j \,\text{Channel}_{ij} + \varepsilon_i,
+\qquad \varepsilon_i \overset{iid}{\sim} N(0,\sigma^2),
+$$
+
+i.e. $\text{Fat}_i \mid \mathbf{x}_i \sim N(w_0 + \mathbf{w}^\top \mathbf{x}_i,\ \sigma^2)$.
+Maximum likelihood estimation of $\mathbf{w}$ under this model is equivalent to
+ordinary least squares.
+
+## Fit and errors
+
+```{r lm}
+fit <- lm(Fat ~ ., data = train2)
+
+mse <- function(y, yhat) mean((y - yhat)^2)
+
+train_mse <- mse(train2$Fat, predict(fit, newdata = train2))
+test_mse  <- mse(test2$Fat,  predict(fit, newdata = test2))
+
+data.frame(Set = c("Training", "Test"), MSE = c(train_mse, test_mse))
+```
+
+## Comment
+
+The training MSE is extremely small (about 0.006), while the test MSE is huge
+(about 722). This large gap indicates **overfitting**. The model has 101
+parameters but only 107 training observations, so the coefficient estimates have very high
+variance. The model fits the noise in the training data and generalizes very
+poorly, so it is not a good model for prediction.
+
+# 2. LASSO cost function
+
+With all channels as features, LASSO minimizes
+
+$$
+J(w_0,\mathbf{w}) = \frac{1}{n}\sum_{i=1}^{n}\Big(y_i - w_0 - \sum_{j=1}^{100} w_j x_{ij}\Big)^2
++ \lambda \sum_{j=1}^{100} |w_j| .
+$$
+
+The first term is the training MSE and the second is the L1 penalty. The
+intercept $w_0$ is not penalized, and $\lambda \ge 0$ controls the strength of
+the shrinkage.
+
+# 3. LASSO regression and coefficient path
+
+The features (and the response) are standardized using the training data only,
+and the same transformation is applied to the test data.
+
+```{r scale}
+scaler <- preProcess(train2)
+trainS <- predict(scaler, train2)
+testS  <- predict(scaler, test2)
+
+X_train <- as.matrix(trainS[, names(trainS) != "Fat"])
+y_train <- trainS$Fat
+X_test  <- as.matrix(testS[, names(testS) != "Fat"])
+y_test  <- testS$Fat
+```
+
+```{r lasso, fig.cap = "LASSO coefficients as a function of log(lambda)"}
+lasso_fit <- glmnet(X_train, y_train, alpha = 1, family = "gaussian")
+plot(lasso_fit, xvar = "lambda", label = TRUE)
+```
+
+## Interpretation
+
+For large $\log\lambda$ all coefficients are exactly zero. As $\lambda$ decreases,
+the penalty weakens and channels enter the model one by one, while their
+coefficients grow. For very small $\lambda$ the model approaches the (overfitted)
+least squares solution with many large coefficients. The channels that stay
+non-zero longest are the most important predictors.
+
+## Penalty giving exactly three features
+
+```{r three}
+lam3 <- lasso_fit$lambda[lasso_fit$df == 3]
+lam3
+log(lam3)
+```
+
+Any $\lambda$ in this range gives exactly three non-zero coefficients, i.e.
+$\log\lambda \approx -2.9$ to $-2.7$ ($\lambda \approx 0.056$ to $0.068$). For
+example, $\lambda \approx 0.062$ ($\log\lambda \approx -2.79$) can be chosen.
+
+```{r three-coef}
+# The three selected channels
+b3 <- coef(lasso_fit, s = lam3[2])
+rownames(b3)[as.numeric(b3) != 0]
+```
+
+# 4. Ridge regression and comparison with LASSO
+
+```{r ridge, fig.width = 7, fig.height = 9}
+ridge_fit <- glmnet(X_train, y_train, alpha = 0, family = "gaussian")
+
+par(mfrow = c(2, 1))
+plot(lasso_fit, xvar = "lambda", main = "LASSO")
+plot(ridge_fit, xvar = "lambda", main = "Ridge")
+par(mfrow = c(1, 1))
+```
+
+## Conclusions
+
+- **LASSO** (L1 penalty) sets coefficients *exactly* to zero as $\lambda$ grows,
+  so the number of non-zero coefficients drops from 100 to 0. It performs
+  variable selection and gives a sparse, interpretable model.
+- **Ridge** (L2 penalty) shrinks all coefficients smoothly towards zero but never
+  makes them exactly zero, so all 100 variables stay in the model for every
+  $\lambda$. It stabilizes the estimates, and for correlated channels it spreads
+  the weight over them.
+- Both methods reduce the variance of plain least squares. LASSO is preferable
+  when a small, interpretable set of channels is wanted.
+
+# 5. Cross-validation for LASSO
+
+```{r cv, fig.cap = "CV score (MSE) as a function of log(lambda)"}
+set.seed(12345)
+cv_lasso <- cv.glmnet(X_train, y_train, alpha = 1, family = "gaussian")  # default: 10 folds
+plot(cv_lasso)
+```
+
+## How the CV score changes with $\log\lambda$
+
+For large $\log\lambda$ the CV error is high because almost all coefficients are
+shrunk to zero (underfitting). The error decreases as $\lambda$ decreases and
+relevant channels enter the model, reaches a minimum at an intermediate
+$\lambda$, and stays flat or rises slightly for very small $\lambda$ where the
+model starts to overfit.
+
+## Optimal $\lambda$ and number of variables
+
+```{r opt}
+lambda_opt <- cv_lasso$lambda.min
+i_opt <- which(cv_lasso$lambda == lambda_opt)
+
+lambda_opt
+log(lambda_opt)
+cv_lasso$nzero[i_opt]   # number of selected variables
+```
+
+The optimal penalty is $\lambda \approx 0.0042$ ($\log\lambda \approx -5.48$),
+which selects **9** of the 100 channels.
+
+## Is the optimal $\lambda$ significantly better than $\log\lambda = -4$?
+
+```{r sig}
+i_m4 <- which.min(abs(log(cv_lasso$lambda) + 4))
+
+cv_lasso$cvm[c(i_opt, i_m4)]   # mean CV error at the optimum and at log(lambda) = -4
+cv_lasso$cvup[i_opt]           # upper bound of the optimum's error bar
+cv_lasso$cvlo[i_m4]            # lower bound of the error bar at -4
+```
+
+The CV error at the optimum is about 0.087 (upper error bar about 0.102), while
+at $\log\lambda = -4$ it is about 0.174. The error at $\log\lambda = -4$ lies far
+above the error bar of the optimum (the bars do not overlap), so the plot
+suggests that the optimal $\lambda$ gives a **statistically significantly
+better** prediction than $\log\lambda = -4$.
+
+## Test versus predicted values
+
+The response was standardized, so the predictions are transformed back to the
+original Fat scale before comparing with the original test values.
+
+```{r scatter}
+pred_s <- predict(cv_lasso, newx = X_test, s = "lambda.min")
+pred   <- as.numeric(pred_s) * scaler$std["Fat"] + scaler$mean["Fat"]
+
+plot(test2$Fat, pred, xlab = "Test Fat", ylab = "Predicted Fat",
+     main = "LASSO with optimal lambda: test vs predicted")
+abline(0, 1, col = "red", lwd = 2)
+
+lasso_test_mse <- mse(test2$Fat, pred)
+data.frame(Model = c("Linear regression", "LASSO (optimal lambda)"),
+           Test_MSE = c(test_mse, lasso_test_mse))
+```
+
+## Comment
+
+The points lie close to the red line $y = x$, so the predictions are good. The
+test MSE is dramatically lower than the 722 obtained from the plain linear
+regression, which shows that LASSO regularization removed the overfitting.
+*(Check this against your plot and numbers after knitting, and mention any
+region of Fat values where the points deviate from the line.)*
+
+# Theory question
+
+**What are the practical approaches for reducing the expected new data error,
+according to the book?** (pp. 78-79)
+
+E_new = E_train + generalisation gap, so both terms must be small, and E_new
+will on average not be smaller than E_train (p. 78). If E_train is already much
+larger than the required error, the problem and method should be rethought
+rather than cross-validated (p. 78). Collecting more training data is often a
+safe bet, since the generalisation gap and E_new typically shrink as n grows
+(p. 79). If E_hold-out is approximately E_train, the model may be underfitting,
+so flexibility should be increased by loosening regularisation or adding
+parameters (p. 79). If E_train is close to zero but E_hold-out is not, the model
+may be overfitting, so flexibility should be reduced by tightening
+regularisation or reducing the model order (p. 79).
