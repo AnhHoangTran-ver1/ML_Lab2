@@ -71,23 +71,127 @@ plot(sizes, dev_train, type = "b", col = "blue", pch = 16, #b for both points an
 lines(sizes, dev_valid, type = "b", col = "red", pch = 16) #valid curve
 
 legend("topright", legend = c("Training", "Validation"),
-       col = c("blue", "red"), lty = 1, pch = 16)
+       col = c("blue", "red"), lty = 1, pch = 16) #line type and plotting char
 
 opt_leaves <- sizes[which.min(dev_valid)]
-opt_leaves
 
 opt_tree <- prune.tree(fit_c, best = opt_leaves)
-summary(opt_tree)$used #used refers to variables actually appear in splits 
+par(mar = c(1, 1, 1, 1))
+plot(opt_tree, type = "uniform")
+text(opt_tree, pretty = 0, cex = 0.7)
 
-plot(opt_tree)
-text(opt_tree, pretty = 0, cex = 0.7) #add split labels 
 
 # Intepret in terms of bias-variance tradeoff 
+# For small trees aka trees with a small number of leaves, we have high bias and low variance,
+# they are too simple and it underfits thus both the training and validation error are high
+# On the other hand, large trees overfit and memorize the training data, therefore the training 
+# error keeps decreasing while validation error reach a minimum and then rises again. Trees with 
+# a higher number of leaves have low bias and high variance 
+
 # Report the optimal amount of leaves and which variables seem to be most important 
+opt_leaves
+#The most optimal number of leaves is 22 
+
+summary(opt_tree)$used #used refers to variables actually appear in splits 
+# The variables that appear up top are the most important ones, so poutcome, month, 
+# contact and pdays. They are the ones that are used to create the first splits, aka 
+# the ones that give largest impurity reductions. 
+
+
 # Interpret the info provided by the tree structure 
+# Most leaves predict "no" which suggests the imbalance in the bank marketing data,
+# where most clients say no. 
+# Predictive variables: poutcome dominates, followed by month, contact, pdays, housing, day, and age. Seasonality (month) and the history with the client (poutcome, pdays) matter most.
+# The bottom is overgrown. Many splits at the bottom lead to leaves with the same 
+# prediction ("no", "no"), so they add complexity without changing the classification. 
+# Those splits only reduce deviance slightly, which suggests the tree is overfitted.
 
 
+# 4. Confusion matrix, accuracy and F1 score for test data using optimal model from 3
+conf_metrics <- function(pred, truth){
+  pred <- factor(pred, levels = c("yes", "no"))
+  cm <- table(Observed = truth, Predicted = pred)
+  TP <- cm["yes", "yes"]
+  FN <- cm["yes", "no"]
+  FP <- cm["no", "yes"]
+  TN <- cm["no", "no"]
+  accuracy <- (TP + TN)/sum(cm)
+  precision <- TP/(TP + FP)
+  recall <- TP/(TP + FN)
+  f1 <- (2 * precision * recall)/(precision + recall)
+  list(Confusion_matrix = cm, Accuracy = accuracy, F1 = f1)
+}
 
+pred4 <- predict(opt_tree, test, type = "class")
+m4 <- conf_metrics(pred4, test$y)
+m4
+# Whether the model has a good predictive power 
+# Which of the measures should be preferred here 
+
+# 5. Decision tree classification of test data with given loss matrix 
+L <- matrix(c(0, 5, 1, 0), nrow = 2, byrow = TRUE,
+            dimnames = list(Observed = c("yes", "no"), Predicted = c("yes", "no")))
+
+prob_tree <- predict(opt_tree, test, type ="vector")
+prob_tree # columns no yes 
+
+p_yes <- prob_tree[, "yes"] #prob of yes for each obs
+loss_yes <- (1 - p_yes) * L["no", "yes"] #expected loss for each decision
+loss_no <- p_yes * L["yes", "no"]
+
+pred5 <- ifelse(loss_yes < loss_no, "yes", "no")
+
+# The confusion matrix for test data 
+m5 <- conf_metrics(pred5, test$y)
+m5 
+
+# Compare the results with results from 4, discuss how rates changed and why
+cbind(step4 = c(m4$accuracy, m4$F1),
+      step5 = c(m5$accuracy, m5$F1))
+
+# 6. Use optimal tree and logistic regression to classify test data 
+# Logistic regression
+glm_fit <- glm(y ~ ., data = train, family = binomial)
+p_glm <- predict(glm_fit, newdata = test, type = "response")
+
+# Tree probabilities for "yes"
+p_tree <- predict(opt_tree, test, type = "vector")[, "yes"]
+
+pis <- seq(0.05, 0.95, by = 0.05)
+
+roc_points <- function(p, truth, pis) {
+  t(sapply(pis, function(pi) {
+    pred <- factor(ifelse(p > pi, "yes", "no"), levels = c("no", "yes"))
+    cm <- table(truth, pred)
+    TP <- cm["yes", "yes"]
+    FN <- cm["yes", "no"]
+    FP <- cm["no", "yes"] 
+    TN <- cm["no", "no"]
+    c(TPR = TP / (TP + FN), FPR = FP / (FP + TN),
+      precision = ifelse(TP + FP == 0, NA, TP / (TP + FP)))
+  }))
+}
+
+roc_tree <- roc_points(p_tree, test$y, pis)
+roc_glm  <- roc_points(p_glm,  test$y, pis)
+
+plot(roc_tree[, "FPR"], roc_tree[, "TPR"], type = "b", col = "blue", pch = 16,
+     xlim = c(0, 1), ylim = c(0, 1), xlab = "FPR", ylab = "TPR", main = "ROC curves")
+lines(roc_glm[, "FPR"], roc_glm[, "TPR"], type = "b", col = "red", pch = 16)
+
+abline(0, 1, lty = 2)
+
+legend("bottomright", legend = c("Optimal tree", "Logistic regression"),
+       col = c("blue", "red"), lty = 1, pch = 16)
+
+#Precision-recall curve could be a better option here since
+plot(roc_tree[, "TPR"], roc_tree[, "precision"], type = "b", col = "blue", pch = 16,
+     xlim = c(0, 1), ylim = c(0, 1), xlab = "Recall", ylab = "Precision",
+     main = "Precision-recall curves")
+lines(roc_glm[, "TPR"], roc_glm[, "precision"], type = "b", col = "red", pch = 16)
+
+legend("topright", legend = c("Optimal tree", "Logistic regression"),
+       col = c("blue", "red"), lty = 1, pch = 16)
 
 
 
