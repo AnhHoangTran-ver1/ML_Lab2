@@ -24,11 +24,8 @@ library(ggplot2)
 library(caret)
 library(knitr)
 
-community_path <- "~/ML AT26 732A99/communities.csv" # Albin's path to community.csv
-# community_path <- "[Anh, write the your path to community.csv here]" # Anh's path to community.csv
-# community_path <- "[Tatev, write the your path to community.csv here]" # Tatev's path to community.csv
 
-communities <- read_csv(community_path)
+communities <- read_csv("communities.csv")
 
 
 ############################### Assignment 3.1 ############################### 
