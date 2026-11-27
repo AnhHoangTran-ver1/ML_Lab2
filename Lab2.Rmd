@@ -19,7 +19,7 @@ whether a client subscribes to a term deposit (`y`, levels `no` and `yes`). The
 variable `duration` is removed, and the data is split randomly into training (40%),
 validation (30%) and test (30%) sets.
 
-```{r data, include = FALSE}
+```{r data2, include = FALSE}
 data <- read.csv("bank-full.csv", sep = ";", stringsAsFactors = TRUE)
 
 data$duration <- NULL
@@ -307,7 +307,6 @@ rbind(tree_recall_0.5 = t5, glm_recall_0.5 = g5,
       tree_recall_0.9 = t9, glm_recall_0.9 = g9,
       glm_peak_precision = pk)[, c("TPR", "precision")]
 
-#c(distinct_p_tree = length(unique(p_tree)), distinct_p_glm = length(unique(p_glm)))
 ```
 
 ### Comparison
@@ -364,7 +363,7 @@ The code below is the code that produced the results above.
 
 ## 2.1 Data and train/validation/test split {-}
 
-```{r app-data, ref.label = "data", echo = TRUE, eval = FALSE}
+```{r app-data, ref.label = "data2", echo = TRUE, eval = FALSE}
 ```
 
 ## 2.2 Decision trees with different settings {-}
