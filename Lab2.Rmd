@@ -1,0 +1,7 @@
+---
+title: "Computer lab 2 block 1"
+author: "albba064, tatha821, anhtr209"
+date: '`r Sys.Date()`'
+output: pdf_document
+---
+
