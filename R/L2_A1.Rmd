@@ -233,3 +233,36 @@ so flexibility should be increased by loosening regularisation or adding
 parameters (p. 79). If E_train is close to zero but E_hold-out is not, the model
 may be overfitting, so flexibility should be reduced by tightening
 regularisation or reducing the model order (p. 79).
+
+
+# Appendix: R code {-}
+
+The code below is the code that produced the results above.
+
+# Assignment 1 {-}
+
+## 1.1 Data, train/test split and linear regression {-}
+
+```{r app-data, ref.label = c("setup", "data", "lm"), echo = TRUE, eval = FALSE}
+```
+
+## 1.2 Scaling and LASSO regularisation path {-}
+
+```{r app-lasso, ref.label = c("scale", "lasso", "three", "three-coef"), echo = TRUE, eval = FALSE}
+```
+
+## 1.3 Ridge versus LASSO {-}
+
+```{r app-ridge, ref.label = "ridge", echo = TRUE, eval = FALSE}
+```
+
+## 1.4 Cross-validation for LASSO {-}
+
+```{r app-cv, ref.label = c("cv", "opt", "sig"), echo = TRUE, eval = FALSE}
+```
+
+## 1.5 Test versus predicted values {-}
+
+```{r app-scatter, ref.label = "scatter", echo = TRUE, eval = FALSE}
+```
+
