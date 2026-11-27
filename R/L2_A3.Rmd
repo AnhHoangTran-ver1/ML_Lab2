@@ -82,7 +82,9 @@ abline(h = c(-cutoff, cutoff), col = "red")
 
 
 ```
+
 * **Report which 5 features contribute mostly (by the absolute value) to the first principal component, analyse relationship**
+
 ```{r, 3.2_table}
 # **Report which 5 features contribute mostly (by the absolute value) to the first principal component, analyse relationship**
 kable(t(loadings[names(sort(abs(loadings), decreasing = T)[1:5])]), caption = "Top 5 contributing features, PC1", digits = 4)
