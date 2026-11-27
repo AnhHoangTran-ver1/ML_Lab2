@@ -3,6 +3,7 @@ title: "Lab 2, Assignment 3"
 author: "albba064, tatha821, anhtr209"
 date: '`r Sys.Date()`'
 output: pdf_document
+latex_engine: xelatex
 ---
 
 ```{r setup, include=FALSE}
@@ -25,7 +26,7 @@ library(caret)
 library(knitr)
 
 
-communities <- read_csv("communities.csv")
+communities <- read_csv("../communities.csv")
 
 
 ############################### Assignment 3.1 ############################### 
@@ -110,7 +111,7 @@ From the plot of PC-scores in the coordinates (PC1, PC2) above, we can see that 
 ## 3.3 Split the original data into training and test (50/50) and scale both features and response appropriately, and estimate a linear regression model from training data in which ViolentCrimesPerPop is target and all other data columns are features. Compute training and test errors for these data and comment on the quality of model.
 ```{r, 3.3}
 ############################### Assignment 3.3 ############################### 
-communities <- read_csv("~/ML AT26 732A99/communities.csv")
+communities <- read_csv("../communities.csv")
 n=dim(communities)[1]
 set.seed(12345) 
 id=sample(1:n, floor(n*0.5)) 
