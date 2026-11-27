@@ -352,8 +352,20 @@ while the logistic regression gives finer control over the threshold.
 \newpage
 
 # Assignment 4: Theoretical 
+## 1. What are the practical approaches for reducing the expected new data error, according to the book?
+E_new = E_train + generalisation gap, so both terms must be small, and E_new
+will on average not be smaller than E_train (p. 78). If E_train is already much
+larger than the required error, the problem and method should be rethought
+rather than cross-validated (p. 78). Collecting more training data is often a
+safe bet, since the generalisation gap and E_new typically shrink as n grows
+(p. 79). If E_hold-out is approximately E_train, the model may be underfitting,
+so flexibility should be increased by loosening regularisation or adding
+parameters (p. 79). If E_train is close to zero but E_hold-out is not, the model
+may be overfitting, so flexibility should be reduced by tightening
+regularisation or reducing the model order (p. 79).
+
 ## 2. What important aspect should be considered when selecting minibatches, according to the book?
-According to the book, the key aspect is that the mini-batches must be balanced and representative of the whole dataset. If the training data is sorted by output class, the first mini-batch could contain only one class, which would give a poor estimate of the gradient for the full dataset. To avoid this, the mini-batches should be formed randomly. A common way is to shuffle the training data first and then split it, in order, into mini-batches. After each epoch, the data is reshuffled before the next pass.
+According to the book, the key aspect is that the mini-batches must be balanced and representative of the whole dataset. If the training data is sorted by output class, the first mini-batch could contain only one class, which would give a poor estimate of the gradient for the full dataset. To avoid this, the mini-batches should be formed randomly. A common way is to shuffle the training data first and then split it, in order, into mini-batches. After each epoch, the data is reshuffled before the next pass (p.129).
 
 # Appendix: R code {-}
 
