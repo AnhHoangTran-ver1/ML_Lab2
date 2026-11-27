@@ -126,7 +126,18 @@ pred4 <- predict(opt_tree, test, type = "class")
 m4 <- conf_metrics(pred4, test$y)
 m4
 # Whether the model has a good predictive power 
-# Which of the measures should be preferred here 
+# Since the model has an accuracy of 89% it would be fair to say that it has a 
+# good predictive power if we based the answer on accuracy only. However since 
+# our data is imbalanced, judging the model's predictive power based on accuracy
+# only would be misleading. Here the model gives out a F1 score value of 0.22 
+# which is pretty low, thus we can say that the model does not have a good 
+# predictive power 
+
+# Which of the measures should be preferred here (accuracy vs F1)
+# Since the data is heavily imbalanced, F1 would be preferred here 
+# because it ignores the True Negative and focuses only on how well the 
+# model finds the "yes" class
+
 
 # 5. Decision tree classification of test data with given loss matrix 
 L <- matrix(c(0, 5, 1, 0), nrow = 2, byrow = TRUE,
@@ -146,22 +157,28 @@ m5 <- conf_metrics(pred5, test$y)
 m5 
 
 # Compare the results with results from 4, discuss how rates changed and why
-cbind(step4 = c(m4$accuracy, m4$F1),
-      step5 = c(m5$accuracy, m5$F1))
+cbind(step4 = c(m4$Accuracy, m4$F1),
+      step5 = c(m5$Accuracy, m5$F1))
+# Comparing to step 4, the accuracy of step 5 goes down a bit, however the F1 
+# score goes up and doubles that of step 4. As we discussed, because of the 
+# imbalance in the data it would be more suitable to use F1 score to evaluate 
+# the predictive power of the models 
 
 # 6. Use optimal tree and logistic regression to classify test data 
 # Logistic regression
-glm_fit <- glm(y ~ ., data = train, family = binomial)
-p_glm <- predict(glm_fit, newdata = test, type = "response")
+glm_fit <- glm(y ~ ., data = train, family = binomial) #fits a logistic regression 
+p_glm <- predict(glm_fit, newdata = test, type = "response") #give p(yes) for each obs in form of a vector 
 
 # Tree probabilities for "yes"
-p_tree <- predict(opt_tree, test, type = "vector")[, "yes"]
+p_tree <- predict(opt_tree, test, type = "vector")[, "yes"] #giv p(yes) for each obs 
 
-pis <- seq(0.05, 0.95, by = 0.05)
+pis <- seq(0.05, 0.95, by = 0.05) #values of pi as mentioned in instructions 
 
 roc_points <- function(p, truth, pis) {
-  t(sapply(pis, function(pi) {
-    pred <- factor(ifelse(p > pi, "yes", "no"), levels = c("no", "yes"))
+  #For each threshold pi, the inner function computes a set of metrics. sapply collects the results 
+  #into a matrix with one column per threshold, and t() flips it so each row is a threshold.
+  t(sapply(pis, function(pi) { 
+    pred <- factor(ifelse(p > pi, "yes", "no"), levels = c("no", "yes")) #fixed levels to prevent missing yes column at extreme threshold
     cm <- table(truth, pred)
     TP <- cm["yes", "yes"]
     FN <- cm["yes", "no"]
@@ -175,14 +192,20 @@ roc_points <- function(p, truth, pis) {
 roc_tree <- roc_points(p_tree, test$y, pis)
 roc_glm  <- roc_points(p_glm,  test$y, pis)
 
+roc_tree
+
+# Plots FPR on the x-axis and TPR on the y-axis, one point per threshold, joined by lines. 
+# The tree is drawn in blue
+# Fixing xlim and ylim to 0-1 keeps the axes comparable.
 plot(roc_tree[, "FPR"], roc_tree[, "TPR"], type = "b", col = "blue", pch = 16,
      xlim = c(0, 1), ylim = c(0, 1), xlab = "FPR", ylab = "TPR", main = "ROC curves")
+# the logistic regression is added in red
 lines(roc_glm[, "FPR"], roc_glm[, "TPR"], type = "b", col = "red", pch = 16)
-
-abline(0, 1, lty = 2)
 
 legend("bottomright", legend = c("Optimal tree", "Logistic regression"),
        col = c("blue", "red"), lty = 1, pch = 16)
+
+
 
 #Precision-recall curve could be a better option here since
 plot(roc_tree[, "TPR"], roc_tree[, "precision"], type = "b", col = "blue", pch = 16,

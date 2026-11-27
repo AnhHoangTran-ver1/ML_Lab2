@@ -1,0 +1,388 @@
+---
+title: "Assignment 2: Decision Trees and Logistic Regression (bank marketing)"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      fig.align = "center", fig.width = 7, fig.height = 5)
+library(tree)
+```
+
+# 1. Data and train/validation/test split
+
+The data `bank-full.csv` contains information about clients of a bank. We predict
+whether a client subscribes to a term deposit (`y`, levels `no` and `yes`). The
+variable `duration` is removed, and the data is split randomly into training (40%),
+validation (30%) and test (30%) sets.
+
+```{r data, include = FALSE}
+data <- read.csv("bank-full.csv", sep = ";", stringsAsFactors = TRUE)
+
+data$duration <- NULL
+data$y <- factor(data$y, levels = c("no", "yes"))
+
+n <- dim(data)[1]
+set.seed(12345)
+id <- sample(1:n, floor(n * 0.4))
+train <- data[id, ]
+
+id1 <- setdiff(1:n, id)
+set.seed(12345)
+id2 <- sample(id1, floor(n * 0.3))
+valid <- data[id2, ]
+
+id3 <- setdiff(id1, id2)
+test <- data[id3, ]
+
+```
+
+# 2. Decision trees with different settings
+
+Three trees are fitted on the training data: (a) default settings, (b) smallest
+allowed node size 7000, and (c) minimum deviance 0.0005.
+
+```{r fit-trees}
+misclass <- function(pred, truth) mean(pred != truth)
+
+fit_a <- tree(y ~ ., data = train)
+
+fit_b <- tree(y ~ ., data = train,
+              control = tree.control(nobs = nrow(train), minsize = 7000))
+
+fit_c <- tree(y ~ ., data = train,
+              control = tree.control(nobs = nrow(train), mindev = 0.0005))
+
+fits <- list(a = fit_a, b = fit_b, c = fit_c)
+
+res <- t(sapply(fits, function(f) {
+  c(train  = misclass(predict(f, train, type = "class"), train$y),
+    valid  = misclass(predict(f, valid, type = "class"), valid$y),
+    leaves = sum(f$frame$var == "<leaf>"))
+}))
+
+print(round(res, 4))
+```
+
+When rounded to four decimals, the default tree (a) and the tree with the larger
+node size (b) have the same training (`r round(res["a", "train"], 4)`) and validation 
+(`r round(res["a","valid"], 4)`) misclassification rates. However, tree (b)
+is smaller, with only `r res["b", "leaves"]` leaves compared with
+`r res["a", "leaves"]` for tree (a), so it is the better one of the two.
+
+Changing the smallest allowed node size to 7000 (default 10) forbids splitting
+small nodes, which makes the tree smaller.
+
+A node is split only if its deviance is at least the minimum deviance times the
+root deviance. Lowering the minimum deviance to 0.0005 allows more splits, so
+tree (c) becomes much larger (`r res["c", "leaves"]` leaves). As the tree grows,
+the training error decreases (`r round(res["c", "train"], 4)`) while the
+validation error rises (`r round(res["c", "valid"], 4)`).
+
+# 3. Optimal tree depth for tree (c)
+
+Tree (c) is pruned to every size from 2 to 50 leaves, and the deviance on the
+training and validation data is computed for each size.
+
+```{r prune-trees}
+max_leaves <- min(50, sum(fit_c$frame$var == "<leaf>"))
+sizes <- 2:max_leaves
+
+dev_train <- numeric(length(sizes))
+dev_valid <- numeric(length(sizes))
+
+for (i in seq_along(sizes)) {
+  pruned <- prune.tree(fit_c, best = sizes[i])
+  dev_train[i] <- deviance(pruned)
+  dev_valid[i] <- deviance(predict(pruned, valid, type = "tree"))
+}
+```
+
+```{r deviance-plot, fig.width = 5, fig.height = 3.5, fig.cap = "Deviance as a function of the number of leaves"}
+plot(sizes, dev_train, type = "b", col = "blue", pch = 16,
+     ylim = range(c(dev_train, dev_valid)),
+     xlab = "Number of leaves", ylab = "Deviance")
+lines(sizes, dev_valid, type = "b", col = "red", pch = 16)
+legend("topright", legend = c("Training", "Validation"),
+       col = c("blue", "red"), lty = 1, pch = 16)
+```
+
+## Bias-variance tradeoff
+
+Small trees (few leaves) have high bias and low variance. They are too simple and
+underfit, so both the training and the validation error are high. Large trees
+overfit and memorize the training data, so the training error keeps decreasing
+while the validation error reaches a minimum and then rises again. Trees with many
+leaves have low bias and high variance.
+
+## Optimal number of leaves and important variables
+
+```{r optimal-tree, fig.width = 9, fig.height = 6, out.width = "100%", fig.cap = "The optimal tree"}
+opt_leaves <- sizes[which.min(dev_valid)]
+opt_leaves
+
+opt_tree <- prune.tree(fit_c, best = opt_leaves)
+
+summary(opt_tree)$used   # variables that actually appear in splits
+
+par(mar = c(0.5, 0.5, 0.5, 0.5))
+plot(opt_tree, type = "uniform")
+text(opt_tree, pretty = 3, cex = 0.6)
+```
+
+The optimal number of leaves is **`r opt_leaves`**. The first split (the root) is
+on `r as.character(opt_tree$frame$var[1])`, and the variables used in the optimal
+tree are `r paste(summary(opt_tree)$used, collapse = ", ")`. The
+variables that appear at the top of the tree are the most important ones, namely
+`poutcome`, `month`, `contact` and `pdays` (see the plot). They are used for the
+first splits, which are the ones that give the largest impurity reductions.
+
+## Interpretation of the tree structure
+
+Most leaves predict "no", which reflects the imbalance in the bank marketing
+data, where most clients say no.
+`poutcome` dominates, followed by `month`, `contact`, `pdays`, `housing`, `day`
+and `age`. Seasonality (`month`) and the history with the client (`poutcome`,
+`pdays`) matter most.
+The bottom of the tree is overgrown. Many splits near the bottom lead to leaves
+with the same prediction ("no", "no"), so they add complexity without changing
+the classification.
+
+\newpage
+
+# 4. Confusion matrix, accuracy and F1 score
+
+```{r metrics}
+conf_metrics <- function(pred, truth) {
+  pred <- factor(pred, levels = c("yes", "no"))
+  cm <- table(Observed = truth, Predicted = pred)
+  TP <- cm["yes", "yes"]
+  FN <- cm["yes", "no"]
+  FP <- cm["no", "yes"]
+  TN <- cm["no", "no"]
+  accuracy  <- (TP + TN) / sum(cm)
+  precision <- TP / (TP + FP)
+  recall    <- TP / (TP + FN)
+  f1 <- (2 * precision * recall) / (precision + recall)
+  list(Confusion_matrix = cm, Accuracy = accuracy, F1 = f1)
+}
+
+pred4 <- predict(opt_tree, test, type = "class")
+m4 <- conf_metrics(pred4, test$y)
+m4
+```
+
+The model has an accuracy of `r round(100 * m4$Accuracy, 1)`%, which on its own
+would suggest good predictive power. However, the data is imbalanced (only
+`r round(100 * mean(test$y == "yes"), 1)`% of the test observations are "yes"),
+so judging the model by accuracy alone is misleading. The F1 score is only
+`r round(m4$F1, 2)`, which is low, so the model does not have good predictive
+power.
+
+Since the data is heavily imbalanced, **F1 is preferred over accuracy**. It
+ignores the true negatives and focuses only on how well the model finds the "yes"
+class.
+
+# 5. Classification with a loss matrix
+
+A false negative (observed "yes", predicted "no") is made five times as costly as a
+false positive (observed "no", predicted "yes"). For each test observation we
+predict the class with the smaller expected loss.
+
+```{r loss-matrix}
+L <- matrix(c(0, 5,
+              1, 0), nrow = 2, byrow = TRUE,
+            dimnames = list(Observed = c("yes", "no"),
+                            Predicted = c("yes", "no")))
+L
+
+prob_tree <- predict(opt_tree, test, type = "vector")   # columns: no, yes
+p_yes <- prob_tree[, "yes"]
+
+# expected loss of predicting yes = (1 - p) * L["no","yes"]
+# expected loss of predicting no  = p * L["yes","no"]
+loss_yes <- (1 - p_yes) * L["no", "yes"]
+loss_no  <- p_yes * L["yes", "no"]
+
+pred5 <- ifelse(loss_yes < loss_no, "yes", "no")
+
+m5 <- conf_metrics(pred5, test$y)
+m5
+```
+
+```{r compare}
+comparison <- cbind(step4 = c(m4$Accuracy, m4$F1),
+                    step5 = c(m5$Accuracy, m5$F1))
+rownames(comparison) <- c("Accuracy", "F1")
+round(comparison, 4)    
+
+# classification threshold implied by the loss matrix
+thr5 <- L["no", "yes"] / (L["no", "yes"] + L["yes", "no"])
+```
+
+Predicting "yes" is cheaper in expectation whenever $(1 - p) < 5p$, so the loss
+matrix is equivalent to lowering the classification threshold from 0.5 to
+`r round(thr5, 3)`. Compared with step 4, the accuracy goes down a bit (from
+`r round(m4$Accuracy, 3)` to `r round(m5$Accuracy, 3)`), while the F1 score goes up
+(from `r round(m4$F1, 3)` to `r round(m5$F1, 3)`, so a factor of
+`r round(m5$F1 / m4$F1, 2)`). Because of the imbalance in the data, F1 is the more
+suitable measure for the predictive power of the models.
+
+# 6. Optimal tree versus logistic regression
+
+The probability of "yes" is computed for each test observation with both the
+optimal tree and a logistic regression. An observation is classified as "yes" when
+this probability exceeds a threshold $\pi$, for $\pi = 0.05, 0.10, \dots, 0.95$.
+
+```{r roc-data}
+glm_fit <- glm(y ~ ., data = train, family = binomial)
+p_glm  <- predict(glm_fit, newdata = test, type = "response")
+p_tree <- predict(opt_tree, test, type = "vector")[, "yes"]
+
+pis <- seq(0.05, 0.95, by = 0.05)
+
+roc_points <- function(p, truth, pis) {
+  t(sapply(pis, function(pi) {
+    # fixed levels so the "yes" column exists even at extreme thresholds
+    pred <- factor(ifelse(p > pi, "yes", "no"), levels = c("no", "yes"))
+    cm <- table(truth, pred)
+    TP <- cm["yes", "yes"]
+    FN <- cm["yes", "no"]
+    FP <- cm["no", "yes"]
+    TN <- cm["no", "no"]
+    c(TPR = TP / (TP + FN), FPR = FP / (FP + TN),
+      precision = ifelse(TP + FP == 0, NA, TP / (TP + FP)))
+  }))
+}
+
+roc_tree <- roc_points(p_tree, test$y, pis)
+roc_glm  <- roc_points(p_glm,  test$y, pis)
+
+# results for the optimal tree, with the threshold in the first column
+data.frame(pi = pis, round(roc_tree, 4))
+```
+
+```{r roc-pr-plot, fig.width = 8, fig.height = 4, out.width = "100%", fig.cap = "ROC curves (left) and precision-recall curves (right)"}
+par(mfrow = c(1, 2), mar = c(4, 4, 3, 1))
+
+# ROC curves
+plot(roc_tree[, "FPR"], roc_tree[, "TPR"], type = "b", col = "blue", pch = 16,
+     xlim = c(0, 1), ylim = c(0, 1), xlab = "FPR", ylab = "TPR",
+     main = "ROC curves")
+lines(roc_glm[, "FPR"], roc_glm[, "TPR"], type = "b", col = "red", pch = 16)
+
+legend("bottomright", legend = c("Optimal tree", "Logistic regression"),
+       col = c("blue", "red"), lty = 1, pch = 16, cex = 0.7)
+
+# Precision-recall curves
+plot(roc_tree[, "TPR"], roc_tree[, "precision"], type = "b", col = "blue",
+     pch = 16, xlim = c(0, 1), ylim = c(0, 1),
+     xlab = "Recall", ylab = "Precision", main = "Precision-recall curves")
+lines(roc_glm[, "TPR"], roc_glm[, "precision"], type = "b", col = "red", pch = 16)
+legend("topright", legend = c("Optimal tree", "Logistic regression"),
+       col = c("blue", "red"), lty = 1, pch = 16, cex = 0.7)
+
+par(mfrow = c(1, 1))
+```
+
+The precision and recall of both models at selected points are summarized below
+(the threshold giving a recall closest to 0.5 and 0.9, and the point with the
+highest precision for the logistic regression).
+
+\newpage
+
+```{r pr-summary}
+near <- function(m, r) m[which.min(abs(m[, "TPR"] - r)), ]
+
+t5 <- near(roc_tree, 0.5)
+g5 <- near(roc_glm, 0.5)
+t9 <- near(roc_tree, 0.9) 
+g9 <- near(roc_glm, 0.9)
+pk <- roc_glm[which.max(roc_glm[, "precision"]), ]
+
+rbind(tree_recall_0.5 = t5, glm_recall_0.5 = g5,
+      tree_recall_0.9 = t9, glm_recall_0.9 = g9,
+      glm_peak_precision = pk)[, c("TPR", "precision")]
+
+#c(distinct_p_tree = length(unique(p_tree)), distinct_p_glm = length(unique(p_glm)))
+```
+
+## Comparison
+
+**ROC curves:** the 2 curves are very close to each other. They
+  overlap at low false positive rates, while the optimal tree lies slightly above
+  the logistic regression.
+  
+**Precision-recall curves:** the logistic regression has higher precision at low
+  recall, where it peaks at `r round(pk["precision"], 2)` (at a recall of
+  `r round(pk["TPR"], 2)`), whereas the optimal tree has slightly higher precision
+  at medium and high recall. At a recall of about 0.5 the tree has a precision of
+  `r round(t5["precision"], 2)` versus
+  `r round(g5["precision"], 2)` for the logistic
+  regression. The points at very low recall are based on very few predicted "yes"
+  cases, so that part of the curve is noisy.
+  
+**Which plot to use:** the precision-recall curve is the better option here
+  because the classes are imbalanced. The false positive rate divides by the very
+  large number of true and false negatives, so it stays small even when many false
+  positives are produced, and the ROC curve can look overly optimistic. Precision
+  does not include the true negatives, so it shows how many of the "yes"
+  predictions are actually wrong.
+
+## Conclusion
+
+Neither model is clearly better, since the differences are small. The optimal tree
+has a small advantage at medium to high recall, which is the region that matters if
+the bank wants to reach many of the clients who would say yes. However, precision
+is low for both models in that region (tree: `r round(t5["precision"], 2)` at a
+recall of `r round(t5["TPR"], 2)`, falling to `r round(t9["precision"], 2)` at a
+recall of `r round(t9["TPR"], 2)`; logistic regression: `r round(g5["precision"], 2)`
+at a recall of `r round(g5["TPR"], 2)`, falling to `r round(g9["precision"], 2)` at
+a recall of `r round(g9["TPR"], 2)`), so many of the predicted "yes" are wrong.
+This is consistent with the low F1 score in step 4. The tree has only
+`r opt_leaves` leaves and therefore produces at most that many distinct
+probabilities (`r length(unique(p_tree))` in the test data, compared with
+`r length(unique(p_glm))` for the logistic regression), so its curves have fewer
+distinct points. Since the predictive
+performance is similar, the tree has the advantage of being easy to interpret,
+while the logistic regression gives finer control over the threshold.
+
+\newpage
+
+# Assignment 4: Theoretical 
+# 2. What important aspect should be considered when selecting minibatches, according to the book?
+According to the book, the key aspect is that the mini-batches must be balanced and representative of the whole dataset. If the training data is sorted by output class, the first mini-batch could contain only one class, which would give a poor estimate of the gradient for the full dataset. To avoid this, the mini-batches should be formed randomly. A common way is to shuffle the training data first and then split it, in order, into mini-batches. After each epoch, the data is reshuffled before the next pass.
+
+# Appendix: R code {-}
+
+The code below is the code that produced the results above.
+
+## A.1 Data and train/validation/test split {-}
+
+```{r app-data, ref.label = "data", echo = TRUE, eval = FALSE}
+```
+
+## A.2 Decision trees with different settings {-}
+
+```{r app-fit, ref.label = "fit-trees", echo = TRUE, eval = FALSE}
+```
+
+## A.3 Optimal tree depth for tree (c) {-}
+
+```{r app-prune, ref.label = c("prune-trees", "deviance-plot", "optimal-tree"), echo = TRUE, eval = FALSE}
+```
+
+## A.4 Confusion matrix, accuracy and F1 score {-}
+
+```{r app-metrics, ref.label = "metrics", echo = TRUE, eval = FALSE}
+```
+
+## A.5 Classification with a loss matrix {-}
+
+```{r app-loss, ref.label = c("loss-matrix", "compare"), echo = TRUE, eval = FALSE}
+```
+
+## A.6 Optimal tree versus logistic regression {-}
+
+```{r app-roc, ref.label = c("roc-data", "roc-plot", "pr-plot", "pr-summary"), echo = TRUE, eval = FALSE}
+```
