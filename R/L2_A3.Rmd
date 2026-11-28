@@ -234,3 +234,7 @@ legend(
 * **Provide an example of modifications in a loss function and in data that can be done to take into account the data imbalance, according to the book**
 On pages 105-106 in MLFC, they gave an example of modifying the loss function for data imbalance in a classification setting, where *"not predicting y=1 correctly is a ‘C times more severe mistake’ than not predicting y=−1 correctly"* was accounted for by introducing a third condition representing the more severe false classification C; "... $\text{C if }\hat{y} \neq y \text{ and } y = 1$" (see pg.105 eq. (5.19)). 
 According to the book, the same effect could be achieved by duplicating the positive data points C amount of times in the train dataset (MLFC, pg. 106)
+
+On pages 105–106 in MLFC, the book describes modifying the loss function to account for data imbalance or asymmetric misclassification costs. The example given introduces a higher penalty (C) for incorrectly classifying observations belonging to the positive class, meaning that false negatives are considered C times more costly than false positives (MLFC, p. 105, eq. 5.19). Although this specifically illustrates asymmetric misclassification costs, it can also help address class imbalance by making the model more sensitive to errors involving the minority class.
+
+According to the book, the same effect can be achieved by duplicating the positive observations C times in the training dataset, thereby increasing their influence during model training (MLFC, p. 106).
