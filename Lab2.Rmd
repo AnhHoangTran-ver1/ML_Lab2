@@ -263,6 +263,7 @@ roc_glm  <- roc_points(p_glm,  test$y, pis)
 
 # results for the optimal tree, with the threshold in the first column
 data.frame(pi = pis, round(roc_tree, 4))
+data.frame(pi = pis, round(roc_glm, 4))
 ```
 
 ```{r roc-pr-plot, fig.width = 8, fig.height = 4, out.width = "100%", fig.cap = "ROC curves (left) and precision-recall curves (right)"}
@@ -288,13 +289,10 @@ legend("topright", legend = c("Optimal tree", "Logistic regression"),
 par(mfrow = c(1, 1))
 ```
 
-The precision and recall of both models at selected points are summarized below
-(the threshold giving a recall closest to 0.5 and 0.9, and the point with the
-highest precision for the logistic regression).
 
 \newpage
 
-```{r pr-summary}
+```{r pr-summary, include = FALSE}
 near <- function(m, r) m[which.min(abs(m[, "TPR"] - r)), ]
 
 t5 <- near(roc_tree, 0.5)
@@ -400,5 +398,5 @@ The code below is the code that produced the results above.
 
 ## 2.6 Optimal tree versus logistic regression {-}
 
-```{r app-roc, ref.label = c("roc-data", "roc-plot", "pr-plot", "pr-summary"), echo = TRUE, eval = FALSE}
+```{r app-roc, ref.label = c("roc-data", "roc-plot", "pr-plot"), echo = TRUE, eval = FALSE}
 ```
