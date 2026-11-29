@@ -893,3 +893,19 @@ The code below is the code that produced the results above.
 
 ```{r app-roc, ref.label = c("roc-data", "roc-plot", "pr-plot"), echo = TRUE, eval = FALSE}
 ```
+
+## 3.1 Scale all variables except of ViolentCrimesPerPop and implement PCA by using function eigen(). Report how many components are needed to obtain at least 95% of variance in the data. What is the proportion of variation explained by each of the first two principal components?
+```{r ref.label=c(3.1), echo = TRUE, eval = FALSE}
+```
+
+## 3.2 Repeat PCA analysis by using princomp() function, table, scoreplot
+```{r ref.label=c(3.2, 3.2_table, 3.2_scorePlot), echo = TRUE, eval = FALSE}
+```
+
+## 3.3 Linear regression model 
+```{r ref.label=c(3.3), echo = TRUE, eval = FALSE}
+```
+
+## 3.4 Optimized cost function 
+```{r ref.label=c(3.4, 3.4_logPlot), echo = TRUE, eval = FALSE}
+```
