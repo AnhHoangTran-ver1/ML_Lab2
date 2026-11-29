@@ -807,6 +807,28 @@ According to the book, the same effect can be achieved by duplicating the positi
 
 The code below is the code that produced the results above.
 
+# Assignment 1 {-}
+
+## 1.1 Data, train/test split and linear regression {-}
+
+```{r app1-lm, ref.label = c("data1", "lm"), echo = TRUE, eval = FALSE}
+```
+
+## 1.3 Scaling, LASSO regularisation path and three features {-}
+
+```{r app1-lasso, ref.label = c("scale", "lasso", "three", "three-coef"), echo = TRUE, eval = FALSE}
+```
+
+## 1.4 Ridge versus LASSO {-}
+
+```{r app1-ridge, ref.label = "ridge", echo = TRUE, eval = FALSE}
+```
+
+## 1.5 Cross-validation for LASSO and test versus predicted values {-}
+
+```{r app1-cv, ref.label = c("cv", "opt", "sig", "scatter"), echo = TRUE, eval = FALSE}
+```
+
 # Assignment 2 {-}
 
 ## 2.1 Data and train/validation/test split {-}
