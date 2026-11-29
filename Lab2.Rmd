@@ -830,7 +830,7 @@ regularisation or reducing the model order (p. 79).
 ## 2. What important aspect should be considered when selecting minibatches, according to the book?
 According to the book, the key aspect is that the mini-batches must be balanced and representative of the whole dataset. If the training data is sorted by output class, the first mini-batch could contain only one class, which would give a poor estimate of the gradient for the full dataset. To avoid this, the mini-batches should be formed randomly. A common way is to shuffle the training data first and then split it, in order, into mini-batches. After each epoch, the data is reshuffled before the next pass (p.129).
 
-## **Provide an example of modifications in a loss function and in data that can be done to take into account the data imbalance, according to the book**
+## 3. Provide an example of modifications in a loss function and in data that can be done to take into account the data imbalance, according to the book**
 On pages 105–106 in MLFC, the book describes modifying the loss function to account for data imbalance or asymmetric misclassification costs. The example given introduces a higher penalty (C) for incorrectly classifying observations belonging to the positive class, meaning that false negatives are considered C times more costly than false positives (MLFC, p. 105, eq. 5.19). Although this specifically illustrates asymmetric misclassification costs, it can also help address class imbalance by making the model more sensitive to errors involving the minority class.
 
 According to the book, the same effect can be achieved by duplicating the positive observations C times in the training dataset, thereby increasing their influence during model training (MLFC, p. 106).
@@ -892,20 +892,4 @@ The code below is the code that produced the results above.
 ## 2.6 Optimal tree versus logistic regression {-}
 
 ```{r app-roc, ref.label = c("roc-data", "roc-plot", "pr-plot"), echo = TRUE, eval = FALSE}
-```
-
-## 3.1 Scale all variables except of ViolentCrimesPerPop and implement PCA by using function eigen(). Report how many components are needed to obtain at least 95% of variance in the data. What is the proportion of variation explained by each of the first two principal components?
-```{r ref.label=c(3.1), echo = TRUE, eval = FALSE}
-```
-
-## 3.2 Repeat PCA analysis by using princomp() function, table, scoreplot
-```{r ref.label=c(3.2, 3.2_table, 3.2_scorePlot), echo = TRUE, eval = FALSE}
-```
-
-## 3.3 Linear regression model 
-```{r ref.label=c(3.3), echo = TRUE, eval = FALSE}
-```
-
-## 3.4 Optimized cost function 
-```{r ref.label=c(3.4, 3.4_logPlot), echo = TRUE, eval = FALSE}
 ```
