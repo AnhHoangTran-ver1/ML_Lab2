@@ -347,7 +347,7 @@ opt_leaves
 
 opt_tree <- prune.tree(fit_c, best = opt_leaves)
 
-summary(opt_tree)$used   # variables that actually appear in splits
+as.character(summary(opt_tree)$used)   # variables that actually appear in splits
 
 par(mar = c(0.5, 0.5, 0.5, 0.5))
 plot(opt_tree, type = "uniform")
@@ -378,7 +378,7 @@ the classification.
 
 ```{r metrics}
 conf_metrics <- function(pred, truth) {
-  pred <- factor(pred, levels = c("yes", "no"))
+  pred <- factor(pred, levels = c("no", "yes"))
   cm <- table(Observed = truth, Predicted = pred)
   TP <- cm["yes", "yes"]
   FN <- cm["yes", "no"]
@@ -545,10 +545,10 @@ rbind(tree_recall_0.5 = t5, glm_recall_0.5 = g5,
   
 **Which plot to use:** the precision-recall curve is the better option here
   because the classes are imbalanced. The false positive rate divides by the very
-  large number of true and false negatives, so it stays small even when many false
+  large number of negatives, so it stays small even when many false
   positives are produced, and the ROC curve can look overly optimistic. Precision
   does not include the true negatives, so it shows how many of the "yes"
-  predictions are actually wrong.
+  predictions are actually right.
 
 ### Conclusion
 
