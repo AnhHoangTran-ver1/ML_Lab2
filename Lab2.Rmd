@@ -155,19 +155,22 @@ par(mfrow = c(1, 1))
 
 ## 1.5 Cross-validation for LASSO
 
-```{r cv, fig.cap = "CV score (MSE) as a function of log(lambda)"}
+```{r cv, fig.cap = "CV score (MSE) as a function of -log(lambda). Left dotted line: lambda.min, right dotted line: lambda.1se"}
 set.seed(12345)
-cv_lasso <- cv.glmnet(X_train, y_train, alpha = 1, family = "gaussian")  # default: 10 folds
+cv_lasso <- cv.glmnet(X_train, y_train, alpha = 1, family = "gaussian",
+                      keep = TRUE)  # default: 10 folds; keep = TRUE stores out-of-fold predictions
 plot(cv_lasso)
 ```
 
 ## How the CV score changes with $\log\lambda$
 
-For large $\log\lambda$ the CV error is high because almost all coefficients are
-shrunk to zero (underfitting). The error decreases as $\lambda$ decreases and
-relevant channels enter the model, reaches a minimum at an intermediate
-$\lambda$, and stays flat or rises slightly for very small $\lambda$ where the
-model starts to overfit.
+The x-axis shows $-\log\lambda$, so moving to the right means a weaker penalty.
+For large $\lambda$ (left side) the model contains 0-1 variables and the CV
+error is about 1.0 to 0.8, i.e. no better than predicting the mean of Fat
+(underfitting). Around $-\log\lambda \approx 2.7$-$4$ more channels enter the
+model and the CV error falls steeply. From $-\log\lambda \approx 5$ the curve
+flattens at its minimum (about 0.087) and does not rise noticeably for smaller
+$\lambda$.
 
 ## Optimal $\lambda$ and number of variables
 
@@ -194,10 +197,32 @@ cv_lasso$cvlo[i_m4]            # lower bound of the error bar at -4
 ```
 
 The CV error at the optimum is about 0.087 (upper error bar about 0.102), while
-at $\log\lambda = -4$ it is about 0.174. The error at $\log\lambda = -4$ lies far
-above the error bar of the optimum (the bars do not overlap), so the plot
-suggests that the optimal $\lambda$ gives a **statistically significantly
-better** prediction than $\log\lambda = -4$.
+at $\log\lambda = -4$ it is about 0.174 (lower error bar about 0.135). The error
+bars (±1 standard error over the 10 folds) do not overlap, so the plot suggests
+that the optimal $\lambda$ gives a **statistically significantly better**
+prediction than $\log\lambda = -4$. This is a visual guide and not a formal test.
+
+```{r paired}
+# MSE per fold, using the out-of-fold predictions for the chosen lambda values
+preval <- cv_lasso$fit.preval
+folds  <- cv_lasso$foldid
+
+fold_mse <- function(i) {
+  sapply(sort(unique(folds)), function(k) {
+    idx <- folds == k
+    mean((y_train[idx] - preval[idx, i])^2)
+  })
+}
+
+mse_opt <- fold_mse(i_opt)
+mse_m4  <- fold_mse(i_m4)
+
+t.test(mse_m4, mse_opt, paired = TRUE, alternative = "greater")
+```
+
+A paired t-test on the 10 fold errors (same folds for both $\lambda$ values) is
+consistent with this result. It is only approximate, since the folds share
+training data and are not fully independent.
 
 ## Test versus predicted values
 
@@ -217,11 +242,19 @@ data.frame(Model = c("Linear regression", "LASSO (optimal lambda)"),
            Test_MSE = c(test_mse, lasso_test_mse))
 ```
 
+```{r scatter-metrics}
+r2   <- 1 - sum((test2$Fat - pred)^2) / sum((test2$Fat - mean(test2$Fat))^2)
+corr <- cor(test2$Fat, pred)
+
+data.frame(Test_MSE = lasso_test_mse, R2 = r2, Correlation = corr)
+```
+
 ## Comment
 
 The points lie close to the red line $y = x$, so the predictions are good. The
-test MSE is dramatically lower than the 722 obtained from the plain linear
-regression, which shows that LASSO regularization removed the overfitting.
+test MSE is `r round(lasso_test_mse, 2)`, dramatically lower than the 722
+obtained from the plain linear regression, and $R^2$ is `r round(r2, 3)`. This
+shows that LASSO regularization removed the overfitting.
 
 # Assignment 2
 
@@ -826,7 +859,7 @@ The code below is the code that produced the results above.
 
 ## 1.5 Cross-validation for LASSO and test versus predicted values {-}
 
-```{r app1-cv, ref.label = c("cv", "opt", "sig", "scatter"), echo = TRUE, eval = FALSE}
+```{r app1-cv, ref.label = c("cv", "opt", "sig", "paired", "scatter", "scatter-metrics"), echo = TRUE, eval = FALSE}
 ```
 
 # Assignment 2 {-}
