@@ -590,7 +590,8 @@ communities <- read_csv("communities.csv")
 
 
 # Scale all variables except response (ViolentCrimesPerPop)
-communities[, names(communities) != "ViolentCrimesPerPop"] <- lapply(communities[, names(communities) != "ViolentCrimesPerPop"], scale) 
+communities[, names(communities) != "ViolentCrimesPerPop"] <- 
+  lapply(communities[, names(communities) != "ViolentCrimesPerPop"], scale) 
 
 # colSums(is.na(communities))
 
@@ -644,8 +645,10 @@ abline(h = c(-cutoff, cutoff), col = "red")
 * **Report which 5 features contribute mostly (by the absolute value) to the first principal component, analyse relationship**
 
 ```{r, 3.2_table}
-# **Report which 5 features contribute mostly (by the absolute value) to the first principal component, analyse relationship**
-kable(t(loadings[names(sort(abs(loadings), decreasing = T)[1:5])]), caption = "Top 5 contributing features, PC1", digits = 4)
+# **Report which 5 features contribute mostly (by the absolute value) to the first principal component, 
+# analyse relationship**
+kable(t(loadings[names(sort(abs(loadings), decreasing = T)[1:5])]),
+      caption = "Top 5 contributing features, PC1", digits = 4)
 ```
 
 The table above shows the 5 features which, by the absolute value, contribute most to the first principal component, sorted by magnitude. 
@@ -656,7 +659,8 @@ An interpretation of the relationship between these features and the component a
 * **Plot of the PC scores in the coordinates (PC1, PC2) in which the color of the points is given by ViolentCrimesPerPop. Analyse.** 
 
 ```{r, 3.2_scorePlot}
-# **Plot of the PC scores in the coordinates (PC1, PC2) in which the color of the points is given by ViolentCrimesPerPop. Analyse.** 
+# **Plot of the PC scores in the coordinates (PC1, PC2) in which the color of the points 
+# is given by ViolentCrimesPerPop. Analyse.** 
 df_pc1_pc2 <- data.frame(pc1 = princomp_communities$scores[, 1], 
                          pc2 = princomp_communities$scores[, 2], 
                          ViolentCrimesPerPop = communities$ViolentCrimesPerPop)
@@ -686,7 +690,8 @@ lm_com <- lm(ViolentCrimesPerPop~., data = train_communities)
 fit_test <- predict(lm_com, test_communities)
 
 kable(data.frame(Train = mean((train_communities$ViolentCrimesPerPop - lm_com$fitted.values)^2),
-           Test = mean((test_communities$ViolentCrimesPerPop - fit_test)^2)), caption = "MSE train and test", digits = 3)
+           Test = mean((test_communities$ViolentCrimesPerPop - fit_test)^2)), 
+      caption = "MSE train and test", digits = 3)
 ```
 
 Test MSE is almost double train MSE, which is most likely due to overfitting on training data. As is, simple linear regression might not fit the data/problem as well as it could and, in terms of predictive performance, the quality of the model can definetly be improved. 
