@@ -101,7 +101,7 @@ y_test  <- testS$Fat
 
 ```{r lasso, fig.cap = "LASSO coefficients as a function of log(lambda)"}
 lasso_fit <- glmnet(X_train, y_train, alpha = 1, family = "gaussian")
-plot(lasso_fit, xvar = "lambda", label = TRUE)
+plot(lasso_fit, xvar = "lambda", label = TRUE, sign.lambda = 1)
 ```
 
 ## Interpretation
@@ -136,8 +136,8 @@ rownames(b3)[as.numeric(b3) != 0]
 ridge_fit <- glmnet(X_train, y_train, alpha = 0, family = "gaussian")
 
 par(mfrow = c(2, 1))
-plot(lasso_fit, xvar = "lambda", main = "LASSO")
-plot(ridge_fit, xvar = "lambda", main = "Ridge")
+plot(lasso_fit, xvar = "lambda", main = "LASSO",sign.lambda = 1)
+plot(ridge_fit, xvar = "lambda", main = "Ridge",sign.lambda = 1)
 par(mfrow = c(1, 1))
 ```
 
@@ -155,22 +155,19 @@ par(mfrow = c(1, 1))
 
 ## 1.5 Cross-validation for LASSO
 
-```{r cv, fig.cap = "CV score (MSE) as a function of -log(lambda). Left dotted line: lambda.min, right dotted line: lambda.1se"}
+```{r cv, fig.cap = "CV score (MSE) as a function of log(lambda). Left dotted line: lambda.min, right dotted line: lambda.1se"}
 set.seed(12345)
 cv_lasso <- cv.glmnet(X_train, y_train, alpha = 1, family = "gaussian",
                       keep = TRUE)  # default: 10 folds; keep = TRUE stores out-of-fold predictions
-plot(cv_lasso)
+plot(cv_lasso,sign.lambda = 1)
 ```
 
 ## How the CV score changes with $\log\lambda$
 
-The x-axis shows $-\log\lambda$, so moving to the right means a weaker penalty.
-For large $\lambda$ (left side) the model contains 0-1 variables and the CV
+The x-axis shows $\log\lambda$, so moving to the right means a bigger penalty.
+For large $\lambda$ (right side) the model contains 0-1 variables and the CV
 error is about 1.0 to 0.8, i.e. no better than predicting the mean of Fat
-(underfitting). Around $-\log\lambda \approx 2.7$-$4$ more channels enter the
-model and the CV error falls steeply. From $-\log\lambda \approx 5$ the curve
-flattens at its minimum (about 0.087) and does not rise noticeably for smaller
-$\lambda$.
+(underfitting). As $\log\lambda$ grows the number of coefficients reaching 0 grows.
 
 ## Optimal $\lambda$ and number of variables
 
@@ -201,28 +198,6 @@ at $\log\lambda = -4$ it is about 0.174 (lower error bar about 0.135). The error
 bars (±1 standard error over the 10 folds) do not overlap, so the plot suggests
 that the optimal $\lambda$ gives a **statistically significantly better**
 prediction than $\log\lambda = -4$. This is a visual guide and not a formal test.
-
-```{r paired}
-# MSE per fold, using the out-of-fold predictions for the chosen lambda values
-preval <- cv_lasso$fit.preval
-folds  <- cv_lasso$foldid
-
-fold_mse <- function(i) {
-  sapply(sort(unique(folds)), function(k) {
-    idx <- folds == k
-    mean((y_train[idx] - preval[idx, i])^2)
-  })
-}
-
-mse_opt <- fold_mse(i_opt)
-mse_m4  <- fold_mse(i_m4)
-
-t.test(mse_m4, mse_opt, paired = TRUE, alternative = "greater")
-```
-
-A paired t-test on the 10 fold errors (same folds for both $\lambda$ values) is
-consistent with this result. It is only approximate, since the folds share
-training data and are not fully independent.
 
 ## Test versus predicted values
 
